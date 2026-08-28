@@ -14,7 +14,7 @@ services:
 
   backend:
     build: ../backend
-    image: cima-backend:latest
+    image: ghcr.io/novalabs-xdev/cima-investment-backend:latest
     container_name: cima-backend
     restart: unless-stopped
     environment:
@@ -28,7 +28,7 @@ services:
 
   frontend:
     build: ../Frontend
-    image: cima-frontend:latest
+    image: ghcr.io/novalabs-xdev/cima-investment-frontend:latest
     container_name: cima-frontend
     restart: unless-stopped
     ports:
