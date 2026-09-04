@@ -1,6 +1,6 @@
 {
-  "title": "CIMA Investment - Backend Spring Boot",
-  "uid": "cima-backend-dashboard",
+  "title": "SIGAP - Backend Spring Boot",
+  "uid": "sigap-backend-dashboard",
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,
@@ -15,7 +15,7 @@
       "datasource": { "type": "prometheus", "uid": "Prometheus" },
       "targets": [
         {
-          "expr": "sum(jvm_memory_used_bytes{application=\"cima-investment\", area=\"heap\"}) by (id)",
+          "expr": "sum(jvm_memory_used_bytes{application=\"sigap-backend\", area=\"heap\"}) by (id)",
           "legendFormat": "{{id}}"
         }
       ],
@@ -32,7 +32,7 @@
       "datasource": { "type": "prometheus", "uid": "Prometheus" },
       "targets": [
         {
-          "expr": "sum(rate(http_server_requests_seconds_count{application=\"cima-investment\"}[1m])) by (uri, status)",
+          "expr": "sum(rate(http_server_requests_seconds_count{application=\"sigap-backend\"}[1m])) by (uri, status)",
           "legendFormat": "{{uri}} [{{status}}]"
         }
       ],
@@ -49,7 +49,7 @@
       "datasource": { "type": "prometheus", "uid": "Prometheus" },
       "targets": [
         {
-          "expr": "rate(http_server_requests_seconds_sum{application=\"cima-investment\"}[1m]) / rate(http_server_requests_seconds_count{application=\"cima-investment\"}[1m])",
+          "expr": "rate(http_server_requests_seconds_sum{application=\"sigap-backend\"}[1m]) / rate(http_server_requests_seconds_count{application=\"sigap-backend\"}[1m])",
           "legendFormat": "{{uri}}"
         }
       ],
@@ -66,7 +66,7 @@
       "datasource": { "type": "prometheus", "uid": "Prometheus" },
       "targets": [
         {
-          "expr": "process_cpu_usage{application=\"cima-investment\"}",
+          "expr": "process_cpu_usage{application=\"sigap-backend\"}",
           "legendFormat": "CPU"
         }
       ],
