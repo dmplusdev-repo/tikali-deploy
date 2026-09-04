@@ -82,7 +82,7 @@ services:
 
   backend:
     build: ../backend
-    image: ghcr.io/dmplusdev-repo/sigap-backend:latest
+    image: ghcr.io/dmplusdev-repo/sigap-invest-backend:latest
     container_name: sigap-backend
     restart: unless-stopped
     environment:
@@ -112,7 +112,7 @@ services:
 
   frontend:
     build: ../frontend
-    image: ghcr.io/dmplusdev-repo/sigap-frontend:latest
+    image: ghcr.io/dmplusdev-repo/sigap-invest-frontend:latest
     container_name: sigap-frontend
     restart: unless-stopped
     ports:
