@@ -7,6 +7,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-sigap_db}
       POSTGRES_USER: ${POSTGRES_USER:-sigap_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sigap_secret}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sigap_user} -d ${POSTGRES_DB:-sigap_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     volumes:
       - sigap_postgres_data:/var/lib/postgresql/data
     networks:
@@ -81,7 +86,7 @@ services:
       - sigap-network
 
   backend:
-    build: ../backend
+    build: ../sigap-invest-backend
     image: ghcr.io/dmplusdev-repo/sigap-invest-backend:latest
     container_name: sigap-backend
     restart: unless-stopped
@@ -102,16 +107,21 @@ services:
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
       KEYCLOAK_AUTH_SERVER_URL: http://keycloak:8080
     depends_on:
-      - postgres
-      - redis
-      - rabbitmq
-      - minio
-      - keycloak
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+      minio:
+        condition: service_started
+      keycloak:
+        condition: service_started
     networks:
       - sigap-network
 
   frontend:
-    build: ../frontend
+    build: ../sigap-front
     image: ghcr.io/dmplusdev-repo/sigap-invest-frontend:latest
     container_name: sigap-frontend
     restart: unless-stopped

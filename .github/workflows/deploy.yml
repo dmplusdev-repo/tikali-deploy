@@ -1,0 +1,42 @@
+name: CI/CD Deploy Config - SIGAP
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Déploiement de la configuration sur le VPS via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -e
+            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u ${{ secrets.GHCR_USER }} --password-stdin
+
+            if [ -d /home/deploy/apps/sigap-dmplus/deploy ]; then
+              cd /home/deploy/apps/sigap-dmplus/deploy
+            elif [ -d ~/vps/sigap/deploy ]; then
+              cd ~/vps/sigap/deploy
+            elif [ -d ~/vps/sigap-invest/deploy ]; then
+              cd ~/vps/sigap-invest/deploy
+            elif [ -d ~/vps/sigap_invest/deploy ]; then
+              cd ~/vps/sigap_invest/deploy
+            else
+              echo "Erreur : dossier de déploiement introuvable sur le VPS" >&2
+              exit 1
+            fi
+
+            git pull origin main
+
+            if [ ! -f .env ] && [ -f .env.production ]; then
+              cp .env.production .env
+            fi
+
+            docker compose up -d --remove-orphans
