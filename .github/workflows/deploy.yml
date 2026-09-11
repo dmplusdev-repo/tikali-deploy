@@ -20,23 +20,22 @@ jobs:
             set -e
             echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u ${{ secrets.GHCR_USER }} --password-stdin
 
-            if [ -d /home/deploy/apps/sigap-dmplus/deploy ]; then
-              cd /home/deploy/apps/sigap-dmplus/deploy
-            elif [ -d ~/vps/sigap/deploy ]; then
-              cd ~/vps/sigap/deploy
-            elif [ -d ~/vps/sigap-invest/deploy ]; then
-              cd ~/vps/sigap-invest/deploy
-            elif [ -d ~/vps/sigap_invest/deploy ]; then
-              cd ~/vps/sigap_invest/deploy
-            else
-              echo "Erreur : dossier de déploiement introuvable sur le VPS" >&2
+            FOUND=0
+            for APP_DIR in /home/deploy/apps/*/deploy; do
+              [ -d "$APP_DIR" ] || continue
+              FOUND=1
+              echo "== Mise a jour de $APP_DIR =="
+              cd "$APP_DIR"
+              git pull origin main
+
+              if [ ! -f .env ] && [ -f .env.production ]; then
+                cp .env.production .env
+              fi
+
+              docker compose up -d --remove-orphans
+            done
+
+            if [ "$FOUND" -eq 0 ]; then
+              echo "Erreur : aucun dossier de deploiement trouve sous /home/deploy/apps/*/deploy" >&2
               exit 1
             fi
-
-            git pull origin main
-
-            if [ ! -f .env ] && [ -f .env.production ]; then
-              cp .env.production .env
-            fi
-
-            docker compose up -d --remove-orphans
