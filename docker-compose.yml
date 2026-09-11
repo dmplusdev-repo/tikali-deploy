@@ -13,7 +13,23 @@ services:
       retries: 5
     volumes:
       - sigap_postgres_data:/var/lib/postgresql/data
-      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - sigap-network
+
+  postgres-keycloak:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: ${KEYCLOAK_DB_USER:-keycloak_user}
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak_secret}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${KEYCLOAK_DB_USER:-keycloak_user} -d keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - sigap_postgres_keycloak_data:/var/lib/postgresql/data
     networks:
       - sigap-network
 
@@ -55,13 +71,14 @@ services:
     command: start-dev
     environment:
       KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
-      KC_DB_USERNAME: ${POSTGRES_USER:-sigap_user}
-      KC_DB_PASSWORD: ${POSTGRES_PASSWORD:-sigap_secret}
+      KC_DB_URL: jdbc:postgresql://postgres-keycloak:5432/keycloak
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak_user}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak_secret}
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
     depends_on:
-      - postgres
+      postgres-keycloak:
+        condition: service_healthy
     networks:
       - sigap-network
 
@@ -152,6 +169,7 @@ networks:
 
 volumes:
   sigap_postgres_data:
+  sigap_postgres_keycloak_data:
   sigap_redis_data:
   sigap_rabbitmq_data:
   sigap_minio_data:
