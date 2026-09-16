@@ -111,6 +111,10 @@ services:
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/sigap-realm/protocol/openid-connect/certs
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      APP_SUPERADMIN_ENABLED: ${APP_SUPERADMIN_ENABLED:-false}
+      APP_SUPERADMIN_USERNAME: ${APP_SUPERADMIN_USERNAME:-superadmin}
+      APP_SUPERADMIN_EMAIL: ${APP_SUPERADMIN_EMAIL:-superadmin@sigap-invest.com}
+      APP_SUPERADMIN_PASSWORD: ${APP_SUPERADMIN_PASSWORD:-}
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200}
     depends_on:
       postgres:
