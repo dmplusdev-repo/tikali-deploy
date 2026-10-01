@@ -82,12 +82,6 @@ services:
     networks:
       - sigap-network
 
-  mailpit:
-    image: axllent/mailpit:latest
-    restart: unless-stopped
-    networks:
-      - sigap-network
-
   backend:
     build: ../sigap-invest-backend
     image: ghcr.io/dmplusdev-repo/sigap-invest-backend:${BACKEND_IMAGE_TAG:-latest}
@@ -98,12 +92,20 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-sigap_secret}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
+      APP_REDIS_ENABLED: ${APP_REDIS_ENABLED:-true}
+      APP_MESSAGING_ENABLED: ${APP_MESSAGING_ENABLED:-true}
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
-      SPRING_MAIL_HOST: mailpit
-      SPRING_MAIL_PORT: 1025
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      SPRING_MAIL_SMTP_AUTH: ${SPRING_MAIL_SMTP_AUTH:-true}
+      SPRING_MAIL_SMTP_STARTTLS_ENABLE: ${SPRING_MAIL_SMTP_STARTTLS_ENABLE:-true}
+      APP_MAIL_FROM: ${APP_MAIL_FROM:-no-reply@sigap-invest.com}
+      APP_MAIL_FROM_NAME: ${APP_MAIL_FROM_NAME:-SIGAP Invest}
       S3_ENDPOINT: http://minio:9000
       S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
