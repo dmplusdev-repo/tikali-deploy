@@ -53,15 +53,23 @@ services:
     networks:
       - sigap-network
 
-  minio:
-    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z.hotfix.7aa24e772
+  # Stockage objet S3 privé (remplace MinIO, dont l'image publique n'est plus distribuée).
+  # SeaweedFS sans fichier d'identités accepte les accès anonymes : le fichier est donc généré à chaque démarrage
+  # à partir de MINIO_ROOT_USER / MINIO_ROOT_PASSWORD (noms conservés pour ne pas toucher au .env existant).
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.48
     restart: unless-stopped
-    command: server /data --console-address ":9001"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        esc() { printf '%s' "$$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+        printf '{"identities":[{"name":"sigap","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$(esc "$$S3_ACCESS_KEY")" "$$(esc "$$S3_SECRET_KEY")" > /tmp/s3.json
+        exec /usr/bin/weed server -s3 -s3.config=/tmp/s3.json -dir=/data -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=1024
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
     volumes:
-      - sigap_minio_data:/data
+      - sigap_seaweedfs_data:/data
     networks:
       - sigap-network
 
@@ -106,7 +114,7 @@ services:
       SPRING_MAIL_SMTP_STARTTLS_ENABLE: ${SPRING_MAIL_SMTP_STARTTLS_ENABLE:-true}
       APP_MAIL_FROM: ${APP_MAIL_FROM:-no-reply@sigap-invest.com}
       APP_MAIL_FROM_NAME: ${APP_MAIL_FROM_NAME:-SIGAP Invest}
-      S3_ENDPOINT: http://minio:9000
+      S3_ENDPOINT: http://seaweedfs:8333
       S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
       KEYCLOAK_SERVER_URL: http://keycloak:8080
@@ -125,7 +133,7 @@ services:
         condition: service_started
       rabbitmq:
         condition: service_started
-      minio:
+      seaweedfs:
         condition: service_started
       keycloak:
         condition: service_started
@@ -182,6 +190,6 @@ volumes:
   sigap_postgres_keycloak_data:
   sigap_redis_data:
   sigap_rabbitmq_data:
-  sigap_minio_data:
+  sigap_seaweedfs_data:
   sigap_prometheus_data:
   sigap_grafana_data:
