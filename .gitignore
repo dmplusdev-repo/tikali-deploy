@@ -1,3 +1,5 @@
+# Secrets : jamais versionnés (voir .env.example)
 .env
+.env.*
+!.env.example
 *.env
-!.env.production

@@ -28,8 +28,10 @@ jobs:
               cd "$APP_DIR"
               git pull origin main
 
-              if [ ! -f .env ] && [ -f .env.production ]; then
-                cp .env.production .env
+              # Les secrets vivent uniquement dans .env sur le serveur (modèle : .env.example), jamais dans git.
+              if [ ! -f .env ]; then
+                echo "Erreur : $APP_DIR/.env absent. Le créer à partir de .env.example avant de déployer." >&2
+                exit 1
               fi
 
               docker compose up -d --remove-orphans
