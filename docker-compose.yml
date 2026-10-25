@@ -152,6 +152,8 @@ services:
       - sigap-network
 
   prometheus:
+    profiles:
+      - monitoring
     image: prom/prometheus:latest
     restart: unless-stopped
     volumes:
@@ -166,6 +168,8 @@ services:
       - sigap-network
 
   grafana:
+    profiles:
+      - monitoring
     image: grafana/grafana:latest
     restart: unless-stopped
     environment:
