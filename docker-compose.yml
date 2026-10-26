@@ -128,6 +128,8 @@ services:
       APP_SUPERADMIN_PASSWORD: ${APP_SUPERADMIN_PASSWORD:-}
       APP_FRONTEND_URL: ${APP_FRONTEND_URL:-http://localhost:4200}
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200}
+      SPRINGDOC_API_DOCS_ENABLED: ${SPRINGDOC_API_DOCS_ENABLED:-true}
+      SPRINGDOC_SWAGGER_UI_ENABLED: ${SPRINGDOC_SWAGGER_UI_ENABLED:-true}
     depends_on:
       postgres:
         condition: service_healthy
