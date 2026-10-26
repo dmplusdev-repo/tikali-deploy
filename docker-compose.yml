@@ -125,6 +125,7 @@ services:
       APP_SUPERADMIN_USERNAME: ${APP_SUPERADMIN_USERNAME:-superadmin}
       APP_SUPERADMIN_EMAIL: ${APP_SUPERADMIN_EMAIL:-superadmin@sigap-invest.com}
       APP_SUPERADMIN_PASSWORD: ${APP_SUPERADMIN_PASSWORD:-}
+      APP_FRONTEND_URL: ${APP_FRONTEND_URL:-http://localhost:4200}
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200}
     depends_on:
       postgres:
