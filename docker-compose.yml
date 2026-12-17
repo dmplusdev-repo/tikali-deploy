@@ -12,8 +12,10 @@
 #   docker-compose.override.yml (Traefik) : ne pas ajouter de labels ici.
 # - Toutes les valeurs sensibles viennent du fichier .env du serveur
 #   (modèle : .env.example). Ce fichier n'est jamais versionné.
-# - Le frontend sert l'application et relaie /api/ vers le backend : le
-#   navigateur reste sur une seule origine, donc pas de CORS à configurer.
+# - Le frontend est servi sur test.tikali.cc et l'API sur api.tikali.cc (deux
+#   routes Traefik). L'appel navigateur est cross-origin : CORS_ALLOWED_ORIGINS
+#   doit contenir l'origine du frontend. Le relais nginx /api/ reste disponible
+#   pour un usage même-origine/local.
 # =============================================================================
 services:
   postgres:

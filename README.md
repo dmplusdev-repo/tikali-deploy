@@ -13,8 +13,11 @@ utilisateur, Docker, pare-feu, Traefik (HTTPS automatique), clone des trois
 dépôts privés, construction des images **depuis les sources sur le VPS**,
 génération du `.env`, routage des domaines et mise à jour des secrets GitHub.
 
-Le frontend sert l'application et relaie `/api/` vers le backend : un seul
-domaine public, donc pas de CORS à configurer. Les fichiers envoyés (pièces
+Le frontend est servi sur `test.tikali.cc` et l'API sur `api.tikali.cc` (deux
+routes Traefik). Le navigateur appelle donc l'API en cross-origin :
+`CORS_ALLOWED_ORIGINS` doit contenir `https://test.tikali.cc` et
+`VITE_API_URL` vaut `https://api.tikali.cc`. Le relais nginx `/api/` reste
+disponible pour un usage même-origine ou local. Les fichiers envoyés (pièces
 KYC, affiches, stories) sont stockés dans un volume Docker persistant ; FFmpeg
 est installé dans l'image backend pour le réencodage des vidéos de stories.
 Il n'y a **pas d'images GHCR** : toutes les images sont construites localement
@@ -61,11 +64,11 @@ python3 deploy-apps.py vps-config.yml
 
 `vps-config.yml` contient des secrets : il est ignoré par git.
 
-Domaine configuré dans l'exemple : `https://test.tikali.cc`, avec `tikali.cc`
-comme domaine racine. Pour l'instant, le déploiement se fait donc sur le
-sous-domaine `test` ; le jour où la production doit être servie sur
-`tikali.cc`, il suffira de remplacer `test.tikali.cc` par `tikali.cc` dans
-`apps[].domain`, `apps[].routes[].domain` et `PUBLIC_WEB_URL`.
+Configuration de l'exemple : frontend sur `https://test.tikali.cc`, API sur
+`https://api.tikali.cc`, avec `tikali.cc` comme domaine racine. Pour passer plus
+tard le frontend en production sur `tikali.cc`, remplacer `test.tikali.cc` par
+`tikali.cc` dans `apps[].domain`, la route `web`, `PUBLIC_WEB_URL` et
+`CORS_ALLOWED_ORIGINS` ; la route API peut rester sur `api.tikali.cc`.
 
 Les enregistrements DNS A sont créés automatiquement si
 `hostinger.dns_token` (ou `hostinger.api_token` à défaut) et `root_domain` sont
@@ -78,14 +81,16 @@ vers l'IP du VPS. Deux possibilités :
 
 1. **DNS manuel (le plus simple)** : dans le hPanel du compte qui possède le
    domaine, ouvrir la zone DNS de `tikali.cc` et ajouter un enregistrement `A`
-   pour le sous-domaine `test` vers l'IP publique du VPS (`@` pour le domaine
-   racine). Laisser `hostinger.api_token` et `hostinger.dns_token` vides.
-   Ouvrir les ports 22/80/443 dans le pare-feu du compte qui héberge le VPS.
+   pour le sous-domaine `test` **et** pour `api`, tous deux vers l'IP publique
+   du VPS (`@` pour le domaine racine). Laisser `hostinger.api_token` et
+   `hostinger.dns_token` vides. Ouvrir les ports 22/80/443 dans le pare-feu du
+   compte qui héberge le VPS.
 2. **DNS automatique** : créer un token API dans le compte Hostinger qui possède
    le domaine et le renseigner dans `hostinger.dns_token`. Le token du compte du
    VPS (pare-feu) reste dans `hostinger.api_token`. Le script crée alors les
-   enregistrements A tout seul : avec `root_domain: "tikali.cc"` et
-   `domain: "test.tikali.cc"`, il crée l'enregistrement `A` pour `test`.
+   enregistrements A tout seul pour chaque route : avec `root_domain:
+   "tikali.cc"`, `test.tikali.cc` et `api.tikali.cc`, il crée les enregistrements
+   `A` pour `test` et `api`.
 
 Ne pas changer les serveurs de noms si le DNS reste géré chez Hostinger. Traefik
 obtient le certificat HTTPS automatiquement une fois le DNS propagé et les ports
@@ -168,9 +173,11 @@ généré depuis `vps-config.yml`.
 - `WHATSAPP_PROVIDER` : `log` (défaut) ou `meta`.
 - `EBILLING_*` / `SHAP_*` : identifiants Billing Easy. Les URL par défaut
   pointent vers le LAB ; les surcharger pour la production.
-- `VITE_API_URL` est **figée au build** : `/` signifie même origine via nginx.
-  Pour une API sur un autre domaine, la modifier puis reconstruire le frontend
-  et renseigner `CORS_ALLOWED_ORIGINS`.
+- `VITE_API_URL` est **figée au build** : elle vaut ici
+  `https://api.tikali.cc`. Après l'avoir modifiée, reconstruire le frontend.
+  `CORS_ALLOWED_ORIGINS` doit contenir l'origine du frontend
+  (`https://test.tikali.cc`). Pour un déploiement même-origine, mettre `/`
+  dans `VITE_API_URL` et laisser `CORS_ALLOWED_ORIGINS` vide.
 - `STORAGE_ROOT` et `STORIES_STAGING_DIR` sont fixés dans le compose vers le
   volume persistant `tikali_backend_data`.
 

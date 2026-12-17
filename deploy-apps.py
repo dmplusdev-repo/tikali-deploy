@@ -204,14 +204,17 @@ def route_domains(route):
 def collect_routes(app):
     """Liste des services à exposer via Traefik.
 
-    Format recommandé pour Tikali (un seul domaine public) :
+    Format recommandé pour Tikali (frontend + API) :
         routes:
           - name: web
-            domain: "tikali.exemple.com"
+            domain: "test.tikali.cc"
             service: frontend
             port: 80
+          - name: api
+            domain: "api.tikali.cc"
+            service: backend
+            port: 8080
 
-    Le backend n'est pas exposé directement : nginx relaie /api/ vers lui.
     Rétrocompatibilité : 'frontends' (liste) ou l'ancien format
     frontend_service / frontend_port / domain.
     """
@@ -639,8 +642,8 @@ def deploy_app(vps, github_token_default, hostinger, app):
         )
         ssh_cmd(vps, env_fix, as_user=deploy_user)
 
-    # 4. Routage : une route = un service + un domaine. Pour Tikali, un seul
-    #    domaine public : le frontend nginx ; /api/ est relayé vers le backend.
+    # 4. Routage : une route = un service + un domaine. Pour Tikali, le
+    #    frontend est exposé sur test.tikali.cc et le backend sur api.tikali.cc.
     monitoring_cfg = app.get("monitoring") or {}
     monitoring_has_domain = any((monitoring_cfg.get(k) or {}).get("domain") for k in ("grafana", "prometheus"))
     any_domain = any(route_domains(r) for r in routes) or monitoring_has_domain

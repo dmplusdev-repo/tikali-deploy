@@ -41,13 +41,17 @@ apps:
     frontend_repo: "dmplusdev-repo/tikali-frontend"
     vps_ssh_private_key_path: "~/.ssh/tikali_deploy_key"  # clé privée poussée comme secret VPS_SSH_KEY (son fichier .pub doit exister à côté)
 
-    # Routage Traefik : un seul domaine public. Le frontend nginx relaie /api/
-    # vers le backend, qui n'est pas exposé publiquement.
+    # Routage Traefik : frontend sur test.tikali.cc, API sur api.tikali.cc.
+    # Le frontend appelle l'API en cross-origin (CORS ci-dessous).
     routes:
       - name: web
         domain: "test.tikali.cc"              # même valeur que domain ci-dessus
         service: frontend
         port: 80
+      - name: api
+        domain: "api.tikali.cc"
+        service: backend
+        port: 8080
 
     # Contenu du .env construit sur le serveur au premier déploiement.
     # "auto" = secret alphanumérique généré côté serveur (jamais transmis).
@@ -70,9 +74,9 @@ apps:
       JWT_SECRET: "auto"
       QR_SECRET: "auto"
 
-      # --- Adresse publique du frontend ---
+      # --- Adresse publique du frontend et origines CORS autorisées ---
       PUBLIC_WEB_URL: "https://test.tikali.cc"
-      CORS_ALLOWED_ORIGINS: ""
+      CORS_ALLOWED_ORIGINS: "https://test.tikali.cc"
 
       # --- Premier administrateur (créé au démarrage s'il n'existe pas) ---
       ADMIN_WHATSAPP: "+241000000000"           # à remplacer par le vrai numéro
@@ -109,7 +113,7 @@ apps:
       BILLING_EASY_WEBHOOK_REQUIRE_SIGNATURE: "false"
 
       # --- Frontend figé au build ---
-      VITE_API_URL: "/"                         # "/" = même origine via nginx
+      VITE_API_URL: "https://api.tikali.cc"
       VITE_WHATSAPP_PREFIXES: "+241,+221"
 
     environment: ""   # nom d'environnement GitHub (ex: "production"), vide si non utilisé
