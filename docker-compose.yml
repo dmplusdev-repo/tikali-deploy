@@ -1,203 +1,155 @@
+# =============================================================================
+# Tikali — stack de déploiement VPS
+#   frontend (React/Vite + nginx)  ->  backend (Spring Boot 4.2, Java 25)  ->  PostgreSQL 16
+#
+# - Les images sont construites directement sur le VPS depuis les dépôts
+#   sources clonés côte à côte (comme pour Assur-Conseil) :
+#       <app>/deploy   (ce dépôt)
+#       <app>/backend  (tikali-backend)
+#       <app>/frontend (tikali-frontend)
+#   deploy-apps.py copie les Dockerfiles dans chaque contexte avant le build.
+# - Le routage public et HTTPS est ajouté par deploy-apps.py dans
+#   docker-compose.override.yml (Traefik) : ne pas ajouter de labels ici.
+# - Toutes les valeurs sensibles viennent du fichier .env du serveur
+#   (modèle : .env.example). Ce fichier n'est jamais versionné.
+# - Le frontend sert l'application et relaie /api/ vers le backend : le
+#   navigateur reste sur une seule origine, donc pas de CORS à configurer.
+# =============================================================================
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-sigap_db}
-      POSTGRES_USER: ${POSTGRES_USER:-sigap_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sigap_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-tikali}
+      POSTGRES_USER: ${POSTGRES_USER:-tikali}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est obligatoire}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sigap_user} -d ${POSTGRES_DB:-sigap_db}"]
-      interval: 5s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tikali} -d ${POSTGRES_DB:-tikali}"]
+      interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 10s
     volumes:
-      - sigap_postgres_data:/var/lib/postgresql/data
+      - tikali_postgres_data:/var/lib/postgresql/data
     networks:
-      - sigap-network
-
-  postgres-keycloak:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: keycloak
-      POSTGRES_USER: ${KEYCLOAK_DB_USER:-keycloak_user}
-      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak_secret}
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${KEYCLOAK_DB_USER:-keycloak_user} -d keycloak"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    volumes:
-      - sigap_postgres_keycloak_data:/var/lib/postgresql/data
-    networks:
-      - sigap-network
-
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: redis-server --appendonly yes
-    volumes:
-      - sigap_redis_data:/data
-    networks:
-      - sigap-network
-
-  rabbitmq:
-    image: rabbitmq:3.13-management-alpine
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
-    volumes:
-      - sigap_rabbitmq_data:/var/lib/rabbitmq
-    networks:
-      - sigap-network
-
-  # Stockage objet S3 privé (remplace MinIO, dont l'image publique n'est plus distribuée).
-  # SeaweedFS sans fichier d'identités accepte les accès anonymes : le fichier est donc généré à chaque démarrage
-  # à partir de MINIO_ROOT_USER / MINIO_ROOT_PASSWORD (noms conservés pour ne pas toucher au .env existant).
-  seaweedfs:
-    image: chrislusf/seaweedfs:4.48
-    restart: unless-stopped
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        esc() { printf '%s' "$$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
-        printf '{"identities":[{"name":"sigap","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$(esc "$$S3_ACCESS_KEY")" "$$(esc "$$S3_SECRET_KEY")" > /tmp/s3.json
-        exec /usr/bin/weed server -s3 -s3.config=/tmp/s3.json -dir=/data -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=1024
-    environment:
-      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
-    volumes:
-      - sigap_seaweedfs_data:/data
-    networks:
-      - sigap-network
-
-  keycloak:
-    image: quay.io/keycloak/keycloak:24.0
-    restart: unless-stopped
-    command: start-dev
-    environment:
-      KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://postgres-keycloak:5432/keycloak
-      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak_user}
-      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak_secret}
-      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
-    depends_on:
-      postgres-keycloak:
-        condition: service_healthy
-    networks:
-      - sigap-network
+      - internal
 
   backend:
-    build: ../sigap-invest-backend
-    image: ghcr.io/dmplusdev-repo/sigap-invest-backend:${BACKEND_IMAGE_TAG:-latest}
+    build:
+      context: ${BACKEND_BUILD_CONTEXT:-../backend}
+      dockerfile: ${BACKEND_DOCKERFILE:-Dockerfile.tikali}
+    image: tikali-backend:${BACKEND_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-sigap_db}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-sigap_user}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-sigap_secret}
-      SPRING_FLYWAY_OUT_OF_ORDER: ${SPRING_FLYWAY_OUT_OF_ORDER:-false}
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: 6379
-      APP_REDIS_ENABLED: ${APP_REDIS_ENABLED:-true}
-      APP_MESSAGING_ENABLED: ${APP_MESSAGING_ENABLED:-true}
-      SPRING_RABBITMQ_HOST: rabbitmq
-      SPRING_RABBITMQ_PORT: 5672
-      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
-      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
-      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-}
-      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
-      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
-      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
-      SPRING_MAIL_SMTP_AUTH: ${SPRING_MAIL_SMTP_AUTH:-true}
-      SPRING_MAIL_SMTP_STARTTLS_ENABLE: ${SPRING_MAIL_SMTP_STARTTLS_ENABLE:-true}
-      APP_MAIL_FROM: ${APP_MAIL_FROM:-no-reply@sigap-invest.com}
-      APP_MAIL_FROM_NAME: ${APP_MAIL_FROM_NAME:-SIGAP Invest}
-      S3_ENDPOINT: http://seaweedfs:8333
-      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
-      KEYCLOAK_SERVER_URL: http://keycloak:8080
-      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/sigap-realm/protocol/openid-connect/certs
-      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
-      APP_SUPERADMIN_ENABLED: ${APP_SUPERADMIN_ENABLED:-false}
-      APP_SUPERADMIN_USERNAME: ${APP_SUPERADMIN_USERNAME:-superadmin}
-      APP_SUPERADMIN_EMAIL: ${APP_SUPERADMIN_EMAIL:-superadmin@sigap-invest.com}
-      APP_SUPERADMIN_PASSWORD: ${APP_SUPERADMIN_PASSWORD:-}
-      APP_FRONTEND_URL: ${APP_FRONTEND_URL:-http://localhost:4200}
-      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200}
-      SPRINGDOC_API_DOCS_ENABLED: ${SPRINGDOC_API_DOCS_ENABLED:-true}
-      SPRINGDOC_SWAGGER_UI_ENABLED: ${SPRINGDOC_SWAGGER_UI_ENABLED:-true}
+      # --- Base de données ---
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-tikali}
+      DB_USERNAME: ${POSTGRES_USER:-tikali}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est obligatoire}
+
+      # --- Secrets de signature (32 caractères minimum) ---
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET est obligatoire}
+      QR_SECRET: ${QR_SECRET:?QR_SECRET est obligatoire}
+
+      # --- Administrateur créé au premier démarrage ---
+      ADMIN_WHATSAPP: ${ADMIN_WHATSAPP:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+
+      # --- URL publique du frontend (liens e-mail, partage des stories, accès contrôleurs) ---
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:?PUBLIC_WEB_URL est obligatoire}
+      # Utile seulement si le frontend est servi depuis une autre origine que l'API.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+
+      # --- WhatsApp ---
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-log}
+      WHATSAPP_ALLOWED_PREFIXES: "${WHATSAPP_ALLOWED_PREFIXES:-+241,+221}"
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+      WHATSAPP_OTP_TEMPLATE: ${WHATSAPP_OTP_TEMPLATE:-verification_code}
+
+      # --- E-mail ---
+      NOTIFICATIONS_CHANNEL: ${NOTIFICATIONS_CHANNEL:-EMAIL}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-log}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: "${SMTP_FROM:-Tikali <services@dmplus-group.com>}"
+      SMTP_SSL: ${SMTP_SSL:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+
+      # --- Paiement mobile money (Billing Easy : eBilling + Shap) ---
+      EBILLING_BASE_URL: ${EBILLING_BASE_URL:-https://lab.billing-easy.net}
+      EBILLING_TOKEN_URL: ${EBILLING_TOKEN_URL:-https://lab.billing-easy.net/oauth/token}
+      EBILLING_CLIENT_ID: ${EBILLING_CLIENT_ID:-}
+      EBILLING_CLIENT_SECRET: ${EBILLING_CLIENT_SECRET:-}
+      SHAP_BASE_URL: ${SHAP_BASE_URL:-https://test.billing-easy.net/shap/api/v1/merchant}
+      SHAP_API_ID: ${SHAP_API_ID:-}
+      SHAP_API_SECRET: ${SHAP_API_SECRET:-}
+      BILLING_EASY_AIRTEL_CODE: ${BILLING_EASY_AIRTEL_CODE:-airtelmoney}
+      BILLING_EASY_MOOV_CODE: ${BILLING_EASY_MOOV_CODE:-moovmoney4}
+      BILLING_EASY_TEST_PAYMENT_SYSTEM: ${BILLING_EASY_TEST_PAYMENT_SYSTEM:-}
+      BILLING_EASY_DEFAULT_PAYER_EMAIL: ${BILLING_EASY_DEFAULT_PAYER_EMAIL:-paiement@tikali.ga}
+      BILLING_EASY_WEBHOOK_KEYS: ${BILLING_EASY_WEBHOOK_KEYS:-}
+      BILLING_EASY_WEBHOOK_REQUIRE_SIGNATURE: ${BILLING_EASY_WEBHOOK_REQUIRE_SIGNATURE:-false}
+
+      # --- Stockage local (pièces KYC, affiches, stories) ---
+      STORAGE_ROOT: /app/data/storage
+      STORIES_STAGING_DIR: /app/data/staging
+      FFMPEG_PATH: ${FFMPEG_PATH:-ffmpeg}
+      FFPROBE_PATH: ${FFPROBE_PATH:-ffprobe}
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_started
-      rabbitmq:
-        condition: service_started
-      seaweedfs:
-        condition: service_started
-      keycloak:
-        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    stop_grace_period: 30s
+    expose:
+      - "8080"
+    volumes:
+      - tikali_backend_data:/app/data
     networks:
-      - sigap-network
+      - internal
 
   frontend:
-    build: ../sigap-front
-    image: ghcr.io/dmplusdev-repo/sigap-invest-frontend:${FRONTEND_IMAGE_TAG:-latest}
+    build:
+      context: ${FRONTEND_BUILD_CONTEXT:-../frontend}
+      dockerfile: ${FRONTEND_DOCKERFILE:-Dockerfile.tikali}
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/}
+        VITE_WHATSAPP_PREFIXES: ${VITE_WHATSAPP_PREFIXES:-+241,+221}
+    image: tikali-frontend:${FRONTEND_IMAGE_TAG:-latest}
     restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/index.html || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    expose:
+      - "80"
     ports:
-      - "80:80"
-    depends_on:
-      - backend
+      # Port public du site. Le mettre derrière Traefik/nginx TLS en production
+      # (la caméra du scanner PWA exige HTTPS), ou laisser 80 si le TLS est géré ailleurs.
+      # deploy-apps.py remet cette exposition à zéro (ports: !reset []) quand un
+      # domaine Traefik est configuré.
+      - "${FRONTEND_PORT:-80}:80"
     networks:
-      - sigap-network
-
-  prometheus:
-    profiles:
-      - monitoring
-    image: prom/prometheus:latest
-    restart: unless-stopped
-    volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - sigap_prometheus_data:/prometheus
-    command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.retention.time=30d'
-    depends_on:
-      - backend
-    networks:
-      - sigap-network
-
-  grafana:
-    profiles:
-      - monitoring
-    image: grafana/grafana:latest
-    restart: unless-stopped
-    environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
-      GF_USERS_ALLOW_SIGN_UP: "false"
-    volumes:
-      - sigap_grafana_data:/var/lib/grafana
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
-    depends_on:
-      - prometheus
-    networks:
-      - sigap-network
+      - internal
 
 networks:
-  sigap-network:
+  internal:
     driver: bridge
 
 volumes:
-  sigap_postgres_data:
-  sigap_postgres_keycloak_data:
-  sigap_redis_data:
-  sigap_rabbitmq_data:
-  sigap_seaweedfs_data:
-  sigap_prometheus_data:
-  sigap_grafana_data:
+  tikali_postgres_data:
+  tikali_backend_data:

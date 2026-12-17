@@ -3,3 +3,13 @@
 .env.*
 !.env.example
 *.env
+
+# Configuration locale du script de déploiement (contient des secrets)
+vps-config.yml
+
+# Fichier généré sur le VPS par deploy-apps.py (labels Traefik)
+docker-compose.override.yml
+
+# Python
+__pycache__/
+*.pyc

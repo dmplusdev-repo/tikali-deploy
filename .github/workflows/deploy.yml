@@ -1,43 +1,105 @@
-name: CI/CD Deploy Config - SIGAP
+name: CI/CD - Tikali
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Un dépôt applicatif peut demander un redéploiement sans modifier ce dépôt :
+  #   curl -X POST .../repos/dmplusdev-repo/tikali-deploy/dispatches \
+  #        -d '{"event_type":"tikali-backend-updated"}'
+  repository_dispatch:
+    types: [tikali-backend-updated, tikali-frontend-updated]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-tikali
+  cancel-in-progress: false
 
 jobs:
   deploy:
+    name: Construire et déployer sur le VPS
     runs-on: ubuntu-latest
-
     steps:
-      - name: Déploiement de la configuration sur le VPS via SSH
+      - name: Déployer sur le VPS via SSH
         uses: appleboy/ssh-action@v1
+        env:
+          # Surcharge possible avec la variable de dépôt TIKALI_APP_DIR.
+          APP_DIR: ${{ vars.TIKALI_APP_DIR || '/home/deploy/apps/tikali' }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          envs: APP_DIR
+          # Le premier build Java + Node sur un petit VPS peut être long.
+          command_timeout: 30m
           script: |
-            set -e
-            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u ${{ secrets.GHCR_USER }} --password-stdin
+            set -eu
+            APP_DIR="${APP_DIR:-/home/deploy/apps/tikali}"
 
-            FOUND=0
-            for APP_DIR in /home/deploy/apps/*/deploy; do
-              [ -d "$APP_DIR" ] || continue
-              FOUND=1
-              echo "== Mise a jour de $APP_DIR =="
-              cd "$APP_DIR"
-              git pull origin main
-
-              # Les secrets vivent uniquement dans .env sur le serveur (modèle : .env.example), jamais dans git.
-              if [ ! -f .env ]; then
-                echo "Erreur : $APP_DIR/.env absent. Le créer à partir de .env.example avant de déployer." >&2
+            # Le repo de déploiement et les deux sources sont clonés côte à côte
+            # par deploy-apps.py :
+            #   $APP_DIR/deploy    -> dmplusdev-repo/tikali-deploy
+            #   $APP_DIR/backend   -> dmplusdev-repo/tikali-backend
+            #   $APP_DIR/frontend  -> dmplusdev-repo/tikali-frontend
+            for REPO_DIR in deploy backend frontend; do
+              if [ ! -d "$APP_DIR/$REPO_DIR/.git" ]; then
+                echo "Erreur : $APP_DIR/$REPO_DIR absent. Lance d'abord deploy-apps.py." >&2
                 exit 1
               fi
-
-              docker compose up -d --remove-orphans
+              echo "== Mise à jour de $APP_DIR/$REPO_DIR =="
+              git -C "$APP_DIR/$REPO_DIR" pull --ff-only
             done
 
-            if [ "$FOUND" -eq 0 ]; then
-              echo "Erreur : aucun dossier de deploiement trouve sous /home/deploy/apps/*/deploy" >&2
+            cd "$APP_DIR/deploy"
+
+            # Les secrets vivent uniquement dans .env sur le serveur (modèle : .env.example).
+            if [ ! -f .env ]; then
+              echo "Erreur : $APP_DIR/deploy/.env absent. Le créer à partir de .env.example avant de déployer." >&2
               exit 1
             fi
+
+            # Les Dockerfiles et la configuration nginx vivent dans ce dépôt :
+            # on les replace dans les contextes applicatifs à chaque déploiement,
+            # pour qu'une modification de ces fichiers soit bien prise en compte.
+            cp backend.Dockerfile "$APP_DIR/backend/Dockerfile.tikali"
+            cp backend.dockerignore "$APP_DIR/backend/.dockerignore"
+            cp frontend.Dockerfile "$APP_DIR/frontend/Dockerfile.tikali"
+            cp frontend.dockerignore "$APP_DIR/frontend/.dockerignore"
+            cp nginx.conf "$APP_DIR/frontend/nginx.conf"
+
+            docker compose config -q
+            # Les images sont construites sur place depuis les sources (pas de GHCR).
+            docker compose build
+            docker compose up -d --remove-orphans
+            docker image prune -f
+
+            wait_healthy() {
+              service="$1"
+              cid=$(docker compose ps -q "$service" || true)
+              if [ -z "$cid" ]; then
+                echo "::error::Aucun conteneur trouvé pour $service."
+                return 1
+              fi
+              i=0
+              while [ "$i" -lt 60 ]; do
+                state=$(docker inspect --format '{{.State.Status}}' "$cid" 2>/dev/null || echo unknown)
+                health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || echo unknown)
+                if [ "$health" = "healthy" ]; then
+                  echo "$service : healthy"
+                  return 0
+                fi
+                if [ "$state" = "exited" ] || [ "$state" = "dead" ]; then
+                  break
+                fi
+                i=$((i + 1))
+                sleep 3
+              done
+              echo "::error::Le service $service n'est pas healthy après le déploiement."
+              docker compose logs --tail 150 "$service"
+              return 1
+            }
+
+            wait_healthy backend
+            wait_healthy frontend

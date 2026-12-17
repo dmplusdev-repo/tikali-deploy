@@ -1,0 +1,118 @@
+# ============================================================
+# vps-config.example.yml — configuration de déploiement Tikali.
+#
+# 1. Copie ce fichier en "vps-config.yml"
+# 2. Remplis les valeurs (surtout github.token et les accès VPS)
+# 3. Protège-le : chmod 600 vps-config.yml (Linux/macOS/WSL)
+# 4. Lance : python3 deploy-apps.py vps-config.yml
+#
+# Le fichier vps-config.yml contient des secrets : il est ignoré par git et ne
+# doit JAMAIS être commité.
+# ============================================================
+
+vps:
+  host: "IP_DU_VPS"                 # IP publique du VPS
+  ssh_user: "root"                  # utilisateur de la 1ère connexion (root sur VPS neuf)
+  deploy_user: "deploy"             # utilisateur non-root qui héberge les apps
+  local_ssh_key: "~/.ssh/id_ed25519" # clé locale pour se connecter au VPS
+
+letsencrypt_email: "admin@dmplus-group.com"   # requis pour les certificats HTTPS
+
+hostinger:
+  api_token: ""     # compte du VPS : pare-feu (22/80/443) ; sert aussi de token DNS si dns_token est vide
+  dns_token: ""     # compte du DOMAINE s'il est différent : création automatique des A records
+  vps_id: ""        # ID numérique visible dans l'URL hPanel (compte du VPS)
+
+github:
+  # PAT classic : scope 'repo' (+ 'workflow' pour pousser .github/workflows/*).
+  # Fine-grained : Administration (Read/Write) + Secrets (Read/Write) sur les
+  # trois dépôts privés, plus Contents (Read) et Workflows (Read/Write) pour la CI.
+  token: "REDACTED_USE_PRIVATE_FILE"
+
+# ------------------------------------------------------------
+# Application Tikali : frontend React/Vite + backend Spring Boot + PostgreSQL.
+# ------------------------------------------------------------
+apps:
+  - name: tikali
+    domain: "test.tikali.cc"                  # domaine déployé pour l'instant (recette)
+    root_domain: "tikali.cc"                  # zone DNS Hostinger (utilisée pour créer les A records)
+    deploy_repo: "git@github.com:dmplusdev-repo/tikali-deploy.git"
+    backend_repo: "dmplusdev-repo/tikali-backend"
+    frontend_repo: "dmplusdev-repo/tikali-frontend"
+    vps_ssh_private_key_path: "~/.ssh/tikali_deploy_key"  # clé privée poussée comme secret VPS_SSH_KEY (son fichier .pub doit exister à côté)
+
+    # Routage Traefik : un seul domaine public. Le frontend nginx relaie /api/
+    # vers le backend, qui n'est pas exposé publiquement.
+    routes:
+      - name: web
+        domain: "test.tikali.cc"              # même valeur que domain ci-dessus
+        service: frontend
+        port: 80
+
+    # Contenu du .env construit sur le serveur au premier déploiement.
+    # "auto" = secret alphanumérique généré côté serveur (jamais transmis).
+    env:
+      COMPOSE_PROJECT_NAME: "tikali"
+      BACKEND_IMAGE_TAG: "latest"
+      FRONTEND_IMAGE_TAG: "latest"
+      BACKEND_BUILD_CONTEXT: "../backend"
+      FRONTEND_BUILD_CONTEXT: "../frontend"
+      BACKEND_DOCKERFILE: "Dockerfile.tikali"
+      FRONTEND_DOCKERFILE: "Dockerfile.tikali"
+      FRONTEND_PORT: "80"
+
+      # --- PostgreSQL ---
+      POSTGRES_DB: "tikali"
+      POSTGRES_USER: "tikali"
+      POSTGRES_PASSWORD: "auto"
+
+      # --- Secrets de signature (générés, 48 caractères hexadécimaux) ---
+      JWT_SECRET: "auto"
+      QR_SECRET: "auto"
+
+      # --- Adresse publique du frontend ---
+      PUBLIC_WEB_URL: "https://test.tikali.cc"
+      CORS_ALLOWED_ORIGINS: ""
+
+      # --- Premier administrateur (créé au démarrage s'il n'existe pas) ---
+      ADMIN_WHATSAPP: "+241000000000"           # à remplacer par le vrai numéro
+      ADMIN_EMAIL: "admin@dmplus-group.com"
+      ADMIN_PASSWORD: "ChangeMe-Admin-2026"     # à changer après la première connexion
+
+      # --- Notifications et e-mail ---
+      NOTIFICATIONS_CHANNEL: "EMAIL"
+      MAIL_PROVIDER: "log"                      # "smtp" pour un envoi réel
+      SMTP_HOST: ""
+      SMTP_PORT: "465"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      SMTP_FROM: "Tikali <services@dmplus-group.com>"
+      SMTP_SSL: "true"
+      SMTP_STARTTLS: "false"
+
+      # --- WhatsApp ---
+      WHATSAPP_PROVIDER: "log"                  # "meta" pour l'API Cloud de Meta
+      WHATSAPP_ALLOWED_PREFIXES: "+241,+221"
+      WHATSAPP_OTP_TEMPLATE: "verification_code"
+      WHATSAPP_PHONE_NUMBER_ID: ""
+      WHATSAPP_ACCESS_TOKEN: ""
+      WHATSAPP_APP_SECRET: ""
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ""
+
+      # --- Paiement mobile money : Billing Easy (eBilling + Shap) ---
+      EBILLING_CLIENT_ID: ""
+      EBILLING_CLIENT_SECRET: ""
+      SHAP_API_ID: ""
+      SHAP_API_SECRET: ""
+      BILLING_EASY_TEST_PAYMENT_SYSTEM: ""      # "SIMU" sur le LAB uniquement
+      BILLING_EASY_WEBHOOK_KEYS: ""
+      BILLING_EASY_WEBHOOK_REQUIRE_SIGNATURE: "false"
+
+      # --- Frontend figé au build ---
+      VITE_API_URL: "/"                         # "/" = même origine via nginx
+      VITE_WHATSAPP_PREFIXES: "+241,+221"
+
+    environment: ""   # nom d'environnement GitHub (ex: "production"), vide si non utilisé
+    secrets:
+      repo: {}
+      environment: {}
