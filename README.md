@@ -138,11 +138,17 @@ les images et redémarre la stack. Il attend que `backend` et `frontend` soient
 réellement `healthy`, sinon il affiche les journaux et fait échouer le
 déploiement.
 
-Il se déclenche sur un push sur `main`, manuellement (`workflow_dispatch`) ou
-par `repository_dispatch` (`tikali-backend-updated` / `tikali-frontend-updated`).
-Un push sur les dépôts applicatifs ne déclenche donc pas automatiquement ce
-workflow : relancer « CI/CD - Tikali » après une mise à jour du frontend ou du
-backend, ou transmettre l'événement `repository_dispatch` depuis leur CI.
+Il se déclenche sur un push sur `main` de ce dépôt, manuellement
+(`workflow_dispatch`) ou par `repository_dispatch` (`tikali-backend-updated` /
+`tikali-frontend-updated`). Les dépôts `tikali-backend` et `tikali-frontend`
+contiennent chacun un workflow `.github/workflows/notify-deploy.yml` qui, à
+chaque push sur `main`, envoie cet événement à `tikali-deploy`. Un push sur l'un
+des deux dépôts applicatifs déclenche donc automatiquement le déploiement.
+
+Ce workflow applicatif utilise le secret `DEPLOY_DISPATCH_TOKEN` (PAT avec accès
+à `tikali-deploy`). `deploy-apps.py` le renseigne automatiquement sur
+`tikali-backend` et `tikali-frontend` avec `github.token` ; il peut être
+surchargé par un secret dédié dans `apps[].secrets.repo`.
 
 Secrets nécessaires sur `tikali-deploy` (créés par le premier déploiement) :
 

@@ -721,6 +721,11 @@ def deploy_app(vps, github_token_default, hostinger, app):
 
         app_repos = [repo_slug(r) for _, r in app_sources]
 
+        # Jeton utilisé par les dépôts applicatifs pour notifier ce dépôt de
+        # déploiement (repository_dispatch) à chaque push sur main.
+        for repo in app_repos:
+            encrypt_secret(repo, "DEPLOY_DISPATCH_TOKEN", github_token, github_token)
+
         # Secrets standards (accès VPS) : sur les repos applicatifs ET sur le
         # dépôt de déploiement lui-même, dont le pipeline a besoin pour son SSH.
         for repo in list(dict.fromkeys([*app_repos, deploy_repo_slug])):
