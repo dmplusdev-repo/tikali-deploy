@@ -34,18 +34,20 @@ github:
 # ------------------------------------------------------------
 apps:
   - name: tikali
-    domain: "test.tikali.cc"                  # domaine déployé pour l'instant (recette)
+    domain: "tikali.cc"                       # domaine principal
     root_domain: "tikali.cc"                  # zone DNS Hostinger (utilisée pour créer les A records)
     deploy_repo: "git@github.com:dmplusdev-repo/tikali-deploy.git"
     backend_repo: "dmplusdev-repo/tikali-backend"
     frontend_repo: "dmplusdev-repo/tikali-frontend"
     vps_ssh_private_key_path: "~/.ssh/tikali_deploy_key"  # clé privée poussée comme secret VPS_SSH_KEY (son fichier .pub doit exister à côté)
 
-    # Routage Traefik : frontend sur test.tikali.cc, API sur api.tikali.cc.
-    # Le frontend appelle l'API en cross-origin (CORS ci-dessous).
+    # Routage Traefik : frontend sur tikali.cc et test.tikali.cc (alias),
+    # API sur api.tikali.cc. Le frontend appelle l'API en cross-origin
+    # (CORS ci-dessous).
     routes:
       - name: web
-        domain: "test.tikali.cc"              # même valeur que domain ci-dessus
+        domain: "tikali.cc"                   # même valeur que domain ci-dessus
+        domain_aliases: ["test.tikali.cc"]    # recette, servie par le même routeur
         service: frontend
         port: 80
       - name: api
@@ -75,8 +77,8 @@ apps:
       QR_SECRET: "auto"
 
       # --- Adresse publique du frontend et origines CORS autorisées ---
-      PUBLIC_WEB_URL: "https://test.tikali.cc"
-      CORS_ALLOWED_ORIGINS: "https://test.tikali.cc"
+      PUBLIC_WEB_URL: "https://tikali.cc"
+      CORS_ALLOWED_ORIGINS: "https://tikali.cc,https://test.tikali.cc"
 
       # --- Premier administrateur (créé au démarrage s'il n'existe pas) ---
       ADMIN_WHATSAPP: "+241000000000"           # à remplacer par le vrai numéro
