@@ -81,16 +81,21 @@ apps:
       CORS_ALLOWED_ORIGINS: "https://tikali.cc,https://test.tikali.cc"
 
       # --- Premier administrateur (créé au démarrage s'il n'existe pas) ---
-      ADMIN_WHATSAPP: "+241000000000"           # à remplacer par le vrai numéro
+      ADMIN_WHATSAPP: "+241100000000"           # numéro du compte admin seed
       ADMIN_EMAIL: "admin@dmplus-group.com"
       ADMIN_PASSWORD: "ChangeMe-Admin-2026"     # à changer après la première connexion
 
+      # --- Super administrateur (variables présentes dans la configuration de production) ---
+      SUPER_ADMIN_WHATSAPP: "+221000000000"
+      SUPER_ADMIN_PASSWORD: "ChangeMe-SuperAdmin-2026"
+      SUPER_ADMIN_EMAIL: "sa@dmplus-group.com"
+
       # --- Notifications et e-mail ---
       NOTIFICATIONS_CHANNEL: "EMAIL"
-      MAIL_PROVIDER: "log"                      # "smtp" pour un envoi réel
-      SMTP_HOST: ""
+      MAIL_PROVIDER: "smtp"                     # "log" pour écrire les mails dans les logs
+      SMTP_HOST: "mail.dmplus-group.com"
       SMTP_PORT: "465"
-      SMTP_USER: ""
+      SMTP_USER: "services@dmplus-group.com"
       SMTP_PASS: ""
       SMTP_FROM: "Tikali <services@dmplus-group.com>"
       SMTP_SSL: "true"
@@ -106,6 +111,9 @@ apps:
       WHATSAPP_WEBHOOK_VERIFY_TOKEN: ""
 
       # --- Paiement mobile money : Billing Easy (eBilling + Shap) ---
+      # Production. Pour le LAB : https://lab.billing-easy.net et .../oauth/token
+      EBILLING_BASE_URL: "https://stg.billing-easy.com"
+      EBILLING_TOKEN_URL: "https://stg.billing-easy.com/oauth/token"
       EBILLING_CLIENT_ID: ""
       EBILLING_CLIENT_SECRET: ""
       SHAP_API_ID: ""
