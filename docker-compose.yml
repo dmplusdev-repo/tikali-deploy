@@ -57,6 +57,11 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
 
+      # --- Super administrateur (numéro ou e-mail, un seul suffit) ---
+      SUPER_ADMIN_WHATSAPP: ${SUPER_ADMIN_WHATSAPP:-}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-}
+
       # --- URL publique du frontend (liens e-mail, partage des stories, accès contrôleurs) ---
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:?PUBLIC_WEB_URL est obligatoire}
       # Utile seulement si le frontend est servi depuis une autre origine que l'API.
